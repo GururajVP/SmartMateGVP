@@ -1,0 +1,65 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Extract phone build kit
+        id: project
+        shell: bash
+        run: |
+          set -euo pipefail
+          kit="SmartMateGVP_Phone_Build_Kit.zip"
+          test -f "$kit" || { echo "Missing $kit" >&2; exit 1; }
+          mkdir android-source
+          unzip -q "$kit" -d android-source
+          gradlew="$(find android-source -type f -name gradlew -print -quit)"
+          test -n "$gradlew" || { echo "No Gradle wrapper found in the phone build kit" >&2; exit 1; }
+          project_dir="$(dirname "$gradlew")"
+          chmod +x "$gradlew"
+          echo "dir=$project_dir" >> "$GITHUB_OUTPUT"
+
+      - name: Build debug APK
+        working-directory: ${{ steps.project.outputs.dir }}
+        run: ./gradlew --no-daemon assembleDebug
+
+      - name: Collect APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p apk-download
+          find android-source -type f -path '*/build/outputs/apk/*' -name '*.apk' -exec cp {} apk-download/ \;
+          test -n "$(find apk-download -type f -name '*.apk' -print -quit)" || {
+            echo "No APK was produced" >&2
+            exit 1
+          }
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SmartMateGVP-debug-apk
+          path: apk-download/*.apk
+          if-no-files-found: error
+          retention-days: 14
