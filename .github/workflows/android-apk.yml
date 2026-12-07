@@ -1,3 +1,4 @@
+
 name: Build Android APK
 
 on:
@@ -13,18 +14,19 @@ permissions:
 jobs:
   build-apk:
     runs-on: ubuntu-latest
+
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
-      - name: Set up Java
-        uses: actions/setup-java@v4
+      - name: Set up Java 17
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
 
       - name: Extract phone build kit
         id: project
@@ -32,11 +34,19 @@ jobs:
         run: |
           set -euo pipefail
           kit="SmartMateGVP_Phone_Build_Kit.zip"
-          test -f "$kit" || { echo "Missing $kit" >&2; exit 1; }
+          test -f "$kit" || {
+            echo "Missing $kit"
+            exit 1
+          }
           mkdir android-source
           unzip -q "$kit" -d android-source
+
           gradlew="$(find android-source -type f -name gradlew -print -quit)"
-          test -n "$gradlew" || { echo "No Gradle wrapper found in the phone build kit" >&2; exit 1; }
+          test -n "$gradlew" || {
+            echo "No Gradle wrapper found"
+            exit 1
+          }
+
           project_dir="$(dirname "$gradlew")"
           chmod +x "$gradlew"
           echo "dir=$project_dir" >> "$GITHUB_OUTPUT"
@@ -50,9 +60,13 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p apk-download
-          find android-source -type f -path '*/build/outputs/apk/*' -name '*.apk' -exec cp {} apk-download/ \;
-          test -n "$(find apk-download -type f -name '*.apk' -print -quit)" || {
-            echo "No APK was produced" >&2
+          find android-source -type f \
+            -path '*/build/outputs/apk/*' \
+            -name '*.apk' \
+            -exec cp {} apk-download/ \;
+
+          test -n "$(find apk-download -name '*.apk' -print -quit)" || {
+            echo "No APK was produced"
             exit 1
           }
 
